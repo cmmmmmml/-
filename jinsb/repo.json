@@ -5,32 +5,32 @@
   {
    "id": "com.nailong.gravityicons",
    "name": "图标重力",
-   "version": "2.0",
+   "version": "2.1",
    "author": "奶龙",
    "description": "Gravity Lite 同类效果：桌面图标受重力掉落、碰撞、弹跳，可选重力方向",
    "section": "桌面",
-   "file": "packages/com.nailong.gravityicons-2.0.json",
-   "sha256": "106afe4a2f7d5d23edbf6574dbb5cf526259db0793d22c37d9de5b50b182e824"
+   "file": "packages/com.nailong.gravityicons-2.1.json",
+   "sha256": "86742ff95b1c72d8a96c55b8de7c8b75ba321d07303914ad718b9a908dd3b7e0"
   },
   {
    "id": "com.nailong.iconswipeinfo",
    "name": "图标划动信息",
-   "version": "3.0",
+   "version": "3.1",
    "author": "奶龙",
    "description": "在应用图标上划一下，弹出完整应用信息卡：版本、大小、管理操作、容器目录",
    "section": "桌面",
-   "file": "packages/com.nailong.iconswipeinfo-3.0.json",
-   "sha256": "560d670695c2b44e16e707b6007ef452d4529bfaffd8b28ddfef8232d916df97"
+   "file": "packages/com.nailong.iconswipeinfo-3.1.json",
+   "sha256": "1a3e062943752727dbdc31218f2781a05e044b5e0007d9fa530cc5a17205fc54"
   },
   {
    "id": "com.nailong.sidebarfloat",
    "name": "侧边悬浮栏",
-   "version": "2.0",
+   "version": "2.1",
    "author": "奶龙",
    "description": "右侧竖排应用栏，点边缘小条展开，点图标打开，拖图标出来变悬浮快捷窗（非真分屏，点按全屏打开）",
    "section": "桌面",
-   "file": "packages/com.nailong.sidebarfloat-2.0.json",
-   "sha256": "02c65698833b4e094fa2e4bf05157ad3845ac108e545674dd19553976c474ba5"
+   "file": "packages/com.nailong.sidebarfloat-2.1.json",
+   "sha256": "4d57a8337fa1d35d8a6e7893630c2ad362ef1671257c118aa49ed78d6951808f"
   }
  ]
 }
