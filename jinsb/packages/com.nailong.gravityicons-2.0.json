@@ -1,0 +1,45 @@
+{
+ "id": "com.nailong.gravityicons",
+ "name": "图标重力",
+ "version": "2.0",
+ "author": "奶龙",
+ "description": "Gravity Lite 同类效果：桌面图标受重力掉落、碰撞、弹跳，可选重力方向",
+ "section": "桌面",
+ "prefs": [
+  {
+   "key": "gravity",
+   "title": "重力强度",
+   "kind": "slider",
+   "default": 60,
+   "min": 10,
+   "max": 150,
+   "step": 5
+  },
+  {
+   "key": "bounce",
+   "title": "弹跳",
+   "kind": "slider",
+   "default": 45,
+   "min": 0,
+   "max": 90,
+   "step": 5
+  },
+  {
+   "key": "direction",
+   "title": "重力方向",
+   "kind": "choice",
+   "default": "向下",
+   "options": [
+    "向下",
+    "向上",
+    "向左",
+    "向右"
+   ]
+  },
+  {
+   "kind": "note",
+   "title": "关掉开关图标自动归位。物理模拟较耗电，玩完建议关。"
+  }
+ ],
+ "script": "// 图标重力 v2.0\n// v1 用不了的嫌疑：collect 收集全部页面的图标（含屏幕外页面，坐标远超屏幕，\n// 一步就被墙壁逻辑推飞/叠死）；transform 可能被桌面布局反复重置。\n// v2：只收当前屏幕内的图标，用 setCenter 移动（布局重置也会被定时器拉回），\n// 定时重收，日志打图标数方便定位。方向手动选（脚本拿不到陀螺仪回调）。\nlet enabled = true, timer = null, bodies = [], ticks = 0;\nconst MAX = 24, DT = 0.05;\n\nfunction safe(fn, fb) { try { const v = fn(); return (v === null || v === undefined) ? fb : v; } catch (e) { return fb; } }\n\nfunction collect() {\n  const out = [];\n  const icons = safe(() => views(\"SBIconView\"), []) || [];\n  const W = device.width, H = device.height;\n  for (const view of icons) {\n    if (out.length >= MAX) break;\n    const f = safe(() => view.frame(), null);\n    if (!f || f.length < 4) continue;\n    const w = Number(f[2]), h = Number(f[3]);\n    if (!(w > 30 && w < 130 && h > 30 && h < 160)) continue;\n    if (!safe(() => view.window(), null)) continue;\n    // 图标中心在窗口坐标（convertPoint 到 nil = 窗口）\n    const c = safe(() => view.convertPoint_toView_([w / 2, h / 2], null), null);\n    if (!c || c.length < 2) continue;\n    const cx = Number(c[0]), cy = Number(c[1]);\n    if (!(cx > 0 && cx < W && cy > 0 && cy < H)) continue; // 只收屏幕内的\n    const home = safe(() => view.center(), null); // superview 坐标，移动/恢复都用它\n    if (!home) continue;\n    out.push({ view, hx: Number(home[0]), hy: Number(home[1]),\n               wx: cx, wy: cy, x: 0, y: 0,\n               vx: (Math.random() - 0.5) * 60, vy: 0,\n               r: Math.max(w, h) / 2.4 });\n  }\n  bodies = out;\n  log(\"[自检] 图标重力 收集图标=\" + bodies.length + \"/\" + icons.length);\n}\nfunction gravity() {\n  const g = (Number(pref(\"gravity\")) || 60) * 14;\n  switch (String(pref(\"direction\") || \"向下\")) {\n    case \"向上\": return [0, -g];\n    case \"向左\": return [-g, 0];\n    case \"向右\": return [g, 0];\n    default: return [0, g];\n  }\n}\nfunction step() {\n  ticks++;\n  if (!bodies.length || ticks % 200 === 0) { restore(false); collect(); }\n  if (!bodies.length) return;\n  const [gx, gy] = gravity();\n  const bounce = Math.min(0.9, Math.max(0, (Number(pref(\"bounce\")) || 45) / 100));\n  const W = device.width, H = device.height;\n  for (const b of bodies) {\n    b.vx = (b.vx + gx * DT) * 0.995;\n    b.vy = (b.vy + gy * DT) * 0.995;\n    b.x += b.vx * DT; b.y += b.vy * DT;\n    const px = b.wx + b.x, py = b.wy + b.y;\n    if (px < b.r) { b.x += b.r - px; b.vx = Math.abs(b.vx) * bounce; }\n    if (px > W - b.r) { b.x -= px - (W - b.r); b.vx = -Math.abs(b.vx) * bounce; }\n    if (py < b.r + 44) { b.y += b.r + 44 - py; b.vy = Math.abs(b.vy) * bounce; }\n    if (py > H - b.r - 8) { b.y -= py - (H - b.r - 8); b.vy = -Math.abs(b.vy) * bounce; b.vx *= 0.92; }\n  }\n  for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {\n    const a = bodies[i], b = bodies[j];\n    const dx = (b.wx + b.x) - (a.wx + a.x), dy = (b.wy + b.y) - (a.wy + a.y);\n    const min = a.r + b.r, d2 = dx * dx + dy * dy;\n    if (d2 === 0 || d2 >= min * min) continue;\n    const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, push = (min - d) / 2;\n    a.x -= nx * push; a.y -= ny * push;\n    b.x += nx * push; b.y += ny * push;\n    const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;\n    if (vn < 0) {\n      const imp = -(1 + bounce) * vn / 2;\n      a.vx -= imp * nx; a.vy -= imp * ny;\n      b.vx += imp * nx; b.vy += imp * ny;\n    }\n  }\n  for (const b of bodies)\n    safe(() => b.view.setCenter_([b.hx + b.x, b.hy + b.y]), null);\n}\nfunction restore(clear) {\n  for (const b of bodies) safe(() => b.view.setCenter_([b.hx, b.hy]), null);\n  if (clear !== false) bodies = [];\n}\nfunction start() {\n  if (timer) return;\n  collect();\n  timer = every(DT, step);\n  log(\"[自检] 图标重力 v2.0 已启动\");\n}\nfunction stop() {\n  if (timer) { timer(); timer = null; }\n  restore(true);\n  log(\"[自检] 图标重力 已停止并归位\");\n}\nonSwitch(on => { enabled = on; log(\"[自检] 图标重力 开关\", on ? \"开\" : \"关\"); on ? start() : stop(); });\nonPrefs(() => log(\"[自检] 图标重力 设置变化 方向=\" + String(pref(\"direction\") || \"向下\")));\nstart();\nlog(\"[自检] 图标重力 v2.0 脚本已运行\");\n"
+}
