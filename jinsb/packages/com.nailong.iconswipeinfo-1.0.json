@@ -1,0 +1,35 @@
+{
+ "id": "com.nailong.iconswipeinfo",
+ "name": "图标划动信息",
+ "version": "1.0",
+ "author": "Muse",
+ "description": "在应用图标上向上或向下滑一下，弹出应用名称、包名和角标信息卡片",
+ "section": "桌面",
+ "prefs": [
+  {
+   "key": "direction",
+   "title": "划动方向",
+   "kind": "choice",
+   "default": "上滑",
+   "options": [
+    "上滑",
+    "下滑",
+    "任意"
+   ]
+  },
+  {
+   "key": "seconds",
+   "title": "卡片停留秒数",
+   "kind": "slider",
+   "default": 3,
+   "min": 1,
+   "max": 8,
+   "step": 1
+  },
+  {
+   "kind": "note",
+   "title": "在桌面图标上划一下试试；划动太轻不会触发，避免误触翻页。"
+  }
+ ],
+ "script": "// IconSwipeInfo - swipe on a home-screen icon to pop an info card (name / bundle id / badge).\n// Original implementation for the jinsb JS tweak API.\n\nlet enabled = true;\nconst starts = new Map();   // icon view -> [x, y] where the touch began\nlet card = null;\nlet cardTimer = 0;\n\nfunction safe(fn, fallback) {\n  try { const v = fn(); return (v === null || v === undefined) ? fallback : v; }\n  catch (e) { return fallback; }\n}\n\nfunction touchPoint(touches, view) {\n  const all = safe(() => touches.allObjects(), null);\n  if (!all || !all.length) return null;\n  const t = all[0];\n  const p = safe(() => t.locationInView_(view), null);\n  return (p && p.length >= 2) ? [Number(p[0]), Number(p[1])] : null;\n}\n\nfunction iconInfo(view) {\n  const icon = safe(() => view.icon(), null);\n  const name = safe(() => String(icon.displayName()), \"\") ||\n               safe(() => String(view.iconLabel()), \"\") || \"应用\";\n  const bid = safe(() => String(icon.applicationBundleID()), \"\") ||\n              safe(() => String(icon.bundleID()), \"\") ||\n              safe(() => String(icon.leafIdentifier()), \"\");\n  let badge = safe(() => icon.badgeValue(), null);\n  if (badge === null) badge = safe(() => view.badgeValue(), null);\n  return { name, bid, badge };\n}\n\nfunction dismissCard() {\n  if (card) { safe(() => card.removeFromSuperview(), null); card = null; }\n}\n\nfunction showCard(view) {\n  dismissCard();\n  const info = iconInfo(view);\n  let text = info.name;\n  if (info.bid) text += \"\\n\" + info.bid;\n  if (info.badge !== null && info.badge !== \"\" && Number(info.badge) !== 0)\n    text += \"\\n角标: \" + info.badge;\n\n  const win = safe(() => view.window(), null);\n  if (!win) return;\n  const wb = safe(() => win.bounds(), [0, 0, device.width, device.height]);\n  const W = Number(wb[2]) || device.width;\n  const cardW = Math.min(W - 48, 300), cardH = info.bid ? 92 : 64;\n\n  const UILabel = cls(\"UILabel\");\n  const UIColor = cls(\"UIColor\");\n  const UIFont = cls(\"UIFont\");\n  if (!UILabel || !UIColor) return;\n  card = UILabel.alloc().initWithFrame_([(W - cardW) / 2, 70, cardW, cardH]);\n  card.setText_(text);\n  card.setNumberOfLines_(0);\n  card.setTextAlignment_(1);                       // center\n  card.setTextColor_(UIColor.whiteColor());\n  card.setBackgroundColor_(UIColor.colorWithWhite_alpha_(0.08, 0.88));\n  if (UIFont) card.setFont_(UIFont.systemFontOfSize_(15));\n  const layer = safe(() => card.layer(), null);\n  if (layer) {\n    layer.setCornerRadius_(18);\n    layer.setMasksToBounds_(true);\n  }\n  card.setAlpha_(0);\n  win.addSubview_(card);\n  // simple fade-in via timer steps (no blocks available in this API)\n  let a = 0;\n  const fade = every(0.03, () => {\n    a += 0.2;\n    if (card) card.setAlpha_(Math.min(a, 1));\n    if (a >= 1) fade();\n  });\n  const secs = Math.max(1, Number(pref(\"seconds\")) || 3);\n  const mine = ++cardTimer;\n  after(secs, () => { if (mine === cardTimer) dismissCard(); });\n  log(\"IconSwipeInfo:\", info.name, info.bid);\n}\n\nhook(\"SBIconView\", \"touchesBegan:withEvent:\", (self, orig, touches, event) => {\n  orig(touches, event);\n  if (!enabled) return;\n  const p = touchPoint(touches, self);\n  if (p) starts.set(self, p);\n});\n\nhook(\"SBIconView\", \"touchesEnded:withEvent:\", (self, orig, touches, event) => {\n  const start = starts.get(self);\n  starts.delete(self);\n  orig(touches, event);\n  if (!enabled || !start) return;\n  const end = touchPoint(touches, self);\n  if (!end) return;\n  const dx = end[0] - start[0], dy = end[1] - start[1];\n  if (Math.abs(dy) < 36 || Math.abs(dy) < Math.abs(dx) * 1.4) return;   // not a vertical swipe\n  const dir = String(pref(\"direction\") || \"上滑\");\n  if (dir === \"上滑\" && dy > 0) return;\n  if (dir === \"下滑\" && dy < 0) return;\n  showCard(self);\n});\n\nhook(\"SBIconView\", \"touchesCancelled:withEvent:\", (self, orig, touches, event) => {\n  starts.delete(self);\n  orig(touches, event);\n});\n\nonSwitch(on => { enabled = on; if (!on) { dismissCard(); starts.clear(); } });\nlog(\"IconSwipeInfo loaded\");\n"
+}

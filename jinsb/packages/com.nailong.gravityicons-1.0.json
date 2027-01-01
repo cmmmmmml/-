@@ -1,0 +1,45 @@
+{
+ "id": "com.nailong.gravityicons",
+ "name": "图标重力",
+ "version": "1.0",
+ "author": "Muse",
+ "description": "Gravity Lite 同类效果：桌面图标受重力掉落、碰撞、弹跳，可选重力方向",
+ "section": "桌面",
+ "prefs": [
+  {
+   "key": "gravity",
+   "title": "重力强度",
+   "kind": "slider",
+   "default": 60,
+   "min": 10,
+   "max": 150,
+   "step": 5
+  },
+  {
+   "key": "bounce",
+   "title": "弹跳",
+   "kind": "slider",
+   "default": 45,
+   "min": 0,
+   "max": 90,
+   "step": 5
+  },
+  {
+   "key": "direction",
+   "title": "重力方向",
+   "kind": "choice",
+   "default": "向下",
+   "options": [
+    "向下",
+    "向上",
+    "向左",
+    "向右"
+   ]
+  },
+  {
+   "kind": "note",
+   "title": "关掉开关图标自动归位。物理模拟较耗电，玩完建议关。"
+  }
+ ],
+ "script": "// GravityIcons - home-screen icons fall, collide and bounce (Gravity Lite style effect).\n// Original implementation: a small 2D physics sim in JS, applied to icon views via transform.\n// Note: this API cannot pass blocks to SpringBoard, so device-tilt steering via\n// CMMotionManager is not available; gravity direction is a setting instead.\n\nlet enabled = true;\nlet stopTimer = null;\nlet bodies = [];            // {view, ox, oy, x, y, vx, vy, r, rot, vr}\nconst MAX_ICONS = 28;\nconst DT = 0.05;            // 20 fps: each remote message costs ~1ms, keep the frame cheap\n\nfunction safe(fn, fallback) {\n  try { const v = fn(); return (v === null || v === undefined) ? fallback : v; }\n  catch (e) { return fallback; }\n}\n\nfunction collect() {\n  bodies = [];\n  const icons = safe(() => views(\"SBIconView\"), []) || [];\n  for (const view of icons) {\n    if (bodies.length >= MAX_ICONS) break;\n    const f = safe(() => view.frame(), null);\n    if (!f || f.length < 4) continue;\n    const w = Number(f[2]), h = Number(f[3]);\n    if (!(w > 20 && w < 160 && h > 20 && h < 200)) continue;   // skip widgets / odd views\n    const c = safe(() => view.center(), null);\n    if (!c) continue;\n    bodies.push({\n      view,\n      ox: Number(c[0]), oy: Number(c[1]),     // home position (in superview coords)\n      x: 0, y: 0,                              // offset from home\n      vx: (Math.random() - 0.5) * 40,\n      vy: 0,\n      r: Math.max(w, h) / 2,\n      rot: 0,\n      vr: (Math.random() - 0.5) * 0.6\n    });\n  }\n  log(\"GravityIcons: bodies\", bodies.length);\n}\n\nfunction gravityVector() {\n  const g = (Number(pref(\"gravity\")) || 60) * 14;   // pt/s^2\n  switch (String(pref(\"direction\") || \"向下\")) {\n    case \"向上\": return [0, -g];\n    case \"向左\": return [-g, 0];\n    case \"向右\": return [g, 0];\n    default: return [0, g];\n  }\n}\n\nfunction step() {\n  if (!bodies.length) collect();\n  if (!bodies.length) return;\n  const [gx, gy] = gravityVector();\n  const bounce = Math.min(0.9, Math.max(0, (Number(pref(\"bounce\")) || 45) / 100));\n  const W = device.width, H = device.height;\n\n  for (const b of bodies) {\n    b.vx += gx * DT;\n    b.vy += gy * DT;\n    b.vx *= 0.995; b.vy *= 0.995;              // air drag\n    b.x += b.vx * DT;\n    b.y += b.vy * DT;\n    b.rot += b.vr * DT;\n    b.vr *= 0.98;\n    // walls: keep the icon's disc inside the screen (approx: home pos is in screen-ish coords\n    // for the current page; dock/page offsets make this approximate, which is fine visually)\n    const px = b.ox + b.x, py = b.oy + b.y;\n    if (px < b.r) { b.x += b.r - px; b.vx = Math.abs(b.vx) * bounce; b.vr += b.vy * 0.002; }\n    if (px > W - b.r) { b.x -= px - (W - b.r); b.vx = -Math.abs(b.vx) * bounce; b.vr -= b.vy * 0.002; }\n    if (py < b.r + 40) { b.y += (b.r + 40) - py; b.vy = Math.abs(b.vy) * bounce; }\n    if (py > H - b.r - 10) { b.y -= py - (H - b.r - 10); b.vy = -Math.abs(b.vy) * bounce; b.vx *= 0.92; }\n  }\n  // icon-icon collisions (disc vs disc, positional split + velocity exchange along normal)\n  for (let i = 0; i < bodies.length; i++) {\n    for (let j = i + 1; j < bodies.length; j++) {\n      const a = bodies[i], b = bodies[j];\n      const dx = (b.ox + b.x) - (a.ox + a.x);\n      const dy = (b.oy + b.y) - (a.oy + a.y);\n      const min = a.r + b.r;\n      const d2 = dx * dx + dy * dy;\n      if (d2 === 0 || d2 >= min * min) continue;\n      const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, push = (min - d) / 2;\n      a.x -= nx * push; a.y -= ny * push;\n      b.x += nx * push; b.y += ny * push;\n      const rvx = b.vx - a.vx, rvy = b.vy - a.vy;\n      const vn = rvx * nx + rvy * ny;\n      if (vn < 0) {\n        const imp = -(1 + bounce) * vn / 2;\n        a.vx -= imp * nx; a.vy -= imp * ny;\n        b.vx += imp * nx; b.vy += imp * ny;\n        a.vr += (Math.random() - 0.5) * 0.4;\n        b.vr += (Math.random() - 0.5) * 0.4;\n      }\n    }\n  }\n  for (const b of bodies) {\n    const cos = Math.cos(b.rot), sin = Math.sin(b.rot);\n    // CGAffineTransform [a, b, c, d, tx, ty]: rotation + translation offset from home\n    safe(() => b.view.setTransform_([cos, sin, -sin, cos, b.x, b.y]), null);\n  }\n}\n\nfunction restore() {\n  for (const b of bodies) safe(() => b.view.setTransform_([1, 0, 0, 1, 0, 0]), null);\n  bodies = [];\n}\n\nfunction start() {\n  if (stopTimer) return;\n  collect();\n  stopTimer = every(DT, step);\n}\nfunction stop() {\n  if (stopTimer) { stopTimer(); stopTimer = null; }\n  restore();\n}\n\nonSwitch(on => { enabled = on; on ? start() : stop(); });\nonPrefs(() => { if (enabled && stopTimer) { /* next step picks new prefs up */ } });\nstart();\nlog(\"GravityIcons loaded\");\n"
+}
